@@ -1,102 +1,505 @@
-```diff
-- Please pay attention to the version of SC2 you are using for your experiments. 
-- Performance is *not* always comparable between versions. 
-- The results in SMAC (https://arxiv.org/abs/1902.04043) use SC2.4.6.2.69232 not SC2.4.10.
+# Causal-QMIX
+
+### Causal Credit Assignment for Cooperative Multi-Agent Reinforcement Learning
+
+Causal-QMIX is a research-oriented extension of **QMIX** for cooperative multi-agent reinforcement learning (MARL). It augments value decomposition with a learned causal structure to improve how the global team value is attributed to individual agents.
+
+The implementation is built on the **PyMARL** framework and evaluated in the **StarCraft Multi-Agent Challenge (SMAC)** environment.
+
+---
+
+## Overview
+
+In cooperative multi-agent reinforcement learning, agents receive a shared team reward, making it difficult to determine which agents and interactions were responsible for successful or unsuccessful outcomes.
+
+**QMIX** addresses this through monotonic value function factorisation:
+
+$$
+Q_{tot} = f(Q_1, Q_2, \ldots, Q_n, s)
+$$
+
+where individual agent utilities are combined into a global action-value function.
+
+Causal-QMIX extends this idea by introducing a learned causal component that estimates the influence of agent-level representations on the joint decision process.
+
+The resulting architecture combines:
+
+- Individual recurrent agent networks
+- QMIX-style monotonic value decomposition
+- A learned causal graph
+- Causal credit-assignment weights
+- Auxiliary causal learning objectives
+- Temporal-difference learning
+- Target networks for stable training
+
+The goal is to provide a more structured mechanism for assigning credit among cooperating agents.
+
+---
+
+## Architecture
+
+```text
+                 Global State
+                      |
+                      v
+              +---------------+
+              | Causal Graph  |
+              |    Learner    |
+              +-------+-------+
+                      |
+              Causal Relationships
+                      |
+                      v
+Agent Observations --> Individual RNN Agents
+                      |
+                      v
+                Individual Q_i
+                      |
+                      v
+             Causal-QMIX Mixer
+                      |
+                      v
+                   Q_tot
+                      |
+                      v
+                TD Learning
 ```
 
-# Python MARL framework
+### Core Components
 
-PyMARL is [WhiRL](http://whirl.cs.ox.ac.uk)'s framework for deep multi-agent reinforcement learning and includes implementations of the following algorithms:
-- [**QMIX**: QMIX: Monotonic Value Function Factorisation for Deep Multi-Agent Reinforcement Learning](https://arxiv.org/abs/1803.11485)
-- [**COMA**: Counterfactual Multi-Agent Policy Gradients](https://arxiv.org/abs/1705.08926)
-- [**VDN**: Value-Decomposition Networks For Cooperative Multi-Agent Learning](https://arxiv.org/abs/1706.05296) 
-- [**IQL**: Independent Q-Learning](https://arxiv.org/abs/1511.08779)
-- [**QTRAN**: QTRAN: Learning to Factorize with Transformation for Cooperative Multi-Agent Reinforcement Learning](https://arxiv.org/abs/1905.05408)
+#### 1. Individual Agent Networks
 
-PyMARL is written in PyTorch and uses [SMAC](https://github.com/oxwhirl/smac) as its environment.
+Each agent processes its local observation using a recurrent neural network and produces an individual action-value estimate:
 
-## Installation instructions
+```text
+o_i, h_i -> RNN -> Q_i(a)
+```
 
-Build the Dockerfile using 
-```shell
+The recurrent architecture allows agents to maintain temporal information from previous observations.
+
+#### 2. Causal Graph Learner
+
+The causal module learns relationships between agent representations.
+
+Rather than treating all agents as equally responsible for the team outcome, the learned structure provides information about which agent-level representations have greater influence on the joint value.
+
+Implemented in:
+
+```text
+src/modules/causal/causal_graph_learner.py
+```
+
+#### 3. Causal-QMIX Mixer
+
+The individual agent values are combined using a QMIX-style monotonic mixing network.
+
+Implemented in:
+
+```text
+src/modules/mixers/causal_qmix.py
+```
+
+The mixer incorporates the learned causal information when constructing the global value:
+
+```text
+Q_1, Q_2, ..., Q_n
+        |
+        v
+Causal Credit Assignment
+        |
+        v
+   QMIX Mixing Network
+        |
+        v
+      Q_tot
+```
+
+#### 4. Causal Auxiliary Objective
+
+In addition to the standard TD objective, the Causal-QMIX learner uses an auxiliary causal objective to encourage the learned causal representation to capture useful relationships between agents.
+
+Implemented in:
+
+```text
+src/learners/causal_q_learner.py
+```
+
+---
+
+## Repository Structure
+
+```text
+causal-qmix-project/
+│
+├── docker/
+│   ├── Dockerfile
+│   └── build.sh
+│
+├── src/
+│   ├── components/
+│   ├── config/
+│   │   ├── algs/
+│   │   │   ├── causal_qmix.yaml
+│   │   │   ├── qmix.yaml
+│   │   │   └── ...
+│   │   ├── envs/
+│   │   └── default.yaml
+│   │
+│   ├── controllers/
+│   ├── envs/
+│   ├── learners/
+│   │   ├── causal_q_learner.py
+│   │   ├── q_learner.py
+│   │   └── ...
+│   │
+│   ├── modules/
+│   │   ├── agents/
+│   │   ├── causal/
+│   │   │   └── causal_graph_learner.py
+│   │   ├── critics/
+│   │   └── mixers/
+│   │       ├── causal_qmix.py
+│   │       ├── qmix.py
+│   │       └── ...
+│   │
+│   ├── runners/
+│   ├── utils/
+│   ├── main.py
+│   └── run.py
+│
+├── .gitignore
+├── install_sc2.sh
+├── requirements.txt
+└── README.md
+```
+
+---
+
+## Experimental Evaluation
+
+Causal-QMIX was evaluated against the vanilla QMIX implementation on the SMAC environment.
+
+The experiments compared trained checkpoints using evaluation runs across multiple random seeds.
+
+### Evaluation Results
+
+| Algorithm | Evaluation Seeds | Evaluation Episodes | Overall Win Rate | Mean Return |
+|-----------|------------------:|---------------------:|-----------------:|------------:|
+| QMIX | 5 | 500 | 60% | 14.99 |
+| **Causal-QMIX** | **5** | **500** | **80%** | **17.53** |
+
+At the selected evaluation checkpoints:
+
+- **Causal-QMIX:** 4/5 seeds achieved a 100% evaluation win rate
+- **QMIX:** 3/5 seeds achieved a 100% evaluation win rate
+- Causal-QMIX achieved a **+20 percentage-point** improvement in overall win rate
+- Mean return improved by approximately **2.54**
+
+These results are an initial experimental comparison rather than a claim of statistical significance. More seeds, maps, and repeated runs would be required for a rigorous generalization study.
+
+---
+
+## Evaluation Setup
+
+The reported comparison used 5 evaluation seeds with 100 episodes per seed.
+
+### Causal-QMIX
+
+Checkpoint:
+
+```text
+35079
+```
+
+Evaluation:
+
+```text
+5 seeds
+100 episodes per seed
+500 total evaluation episodes
+```
+
+### QMIX
+
+Checkpoint:
+
+```text
+40038
+```
+
+Evaluation:
+
+```text
+5 seeds
+100 episodes per seed
+500 total evaluation episodes
+```
+
+The evaluation script reports:
+
+- Mean return
+- Return standard deviation
+- Win rate
+- Dead enemies
+- Dead allies
+- Episode length
+
+---
+
+## Installation
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/sachith50/causal-qmix-project.git
+cd causal-qmix-project
+```
+
+### 2. Install dependencies
+
+A Python virtual environment can be used:
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+On Windows PowerShell:
+
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+### 3. Install StarCraft II and SMAC
+
+```bash
+bash install_sc2.sh
+```
+
+The script installs the required StarCraft II environment and SMAC maps.
+
+---
+
+## Running QMIX
+
+The original QMIX implementation can be run with:
+
+```bash
+python3 src/main.py \
+    --config=qmix \
+    --env-config=sc2 \
+    with env_args.map_name=2s3z
+```
+
+---
+
+## Running Causal-QMIX
+
+Run Causal-QMIX using:
+
+```bash
+python3 src/main.py \
+    --config=causal_qmix \
+    --env-config=sc2 \
+    with env_args.map_name=2s3z
+```
+
+The algorithm configuration is located at:
+
+```text
+src/config/algs/causal_qmix.yaml
+```
+
+Environment configurations are located at:
+
+```text
+src/config/envs/
+```
+
+---
+
+## Docker
+
+A Docker environment is also provided.
+
+Build the container:
+
+```bash
 cd docker
 bash build.sh
 ```
 
-Set up StarCraft II and SMAC:
-```shell
-bash install_sc2.sh
+Experiments can then be launched using:
+
+```bash
+bash run.sh $GPU python3 src/main.py \
+    --config=causal_qmix \
+    --env-config=sc2 \
+    with env_args.map_name=2s3z
 ```
 
-This will download SC2 into the 3rdparty folder and copy the maps necessary to run over.
+---
 
-The requirements.txt file can be used to install the necessary packages into a virtual environment (not recomended).
+## Model Checkpoints
 
-## Run an experiment 
+Causal-QMIX is configured to periodically save model checkpoints.
 
-```shell
-python3 src/main.py --config=qmix --env-config=sc2 with env_args.map_name=2s3z
+The relevant configuration is:
+
+```yaml
+save_model: True
+save_model_interval: 5000
 ```
 
-The config files act as defaults for an algorithm or environment. 
+Saved models are organized by training timestep.
 
-They are all located in `src/config`.
-`--config` refers to the config files in `src/config/algs`
-`--env-config` refers to the config files in `src/config/envs`
+For example:
 
-To run experiments using the Docker container:
-```shell
-bash run.sh $GPU python3 src/main.py --config=qmix --env-config=sc2 with env_args.map_name=2s3z
+```text
+results/
+└── models/
+    └── <experiment>/
+        ├── 5000/
+        ├── 10000/
+        ├── 15000/
+        └── ...
 ```
 
-All results will be stored in the `Results` folder.
+Training artifacts and generated results are intentionally excluded from version control through `.gitignore`.
 
-The previous config files used for the SMAC Beta have the suffix `_beta`.
+---
 
-## Saving and loading learnt models
+## Loading a Checkpoint
 
-### Saving models
+A trained model can be loaded by specifying:
 
-You can save the learnt models to disk by setting `save_model = True`, which is set to `False` by default. The frequency of saving models can be adjusted using `save_model_interval` configuration. Models will be saved in the result directory, under the folder called *models*. The directory corresponding each run will contain models saved throughout the experiment, each within a folder corresponding to the number of timesteps passed since starting the learning process.
-
-### Loading models
-
-Learnt models can be loaded using the `checkpoint_path` parameter, after which the learning will proceed from the corresponding timestep. 
-
-## Watching StarCraft II replays
-
-`save_replay` option allows saving replays of models which are loaded using `checkpoint_path`. Once the model is successfully loaded, `test_nepisode` number of episodes are run on the test mode and a .SC2Replay file is saved in the Replay directory of StarCraft II. Please make sure to use the episode runner if you wish to save a replay, i.e., `runner=episode`. The name of the saved replay file starts with the given `env_args.save_replay_prefix` (map_name if empty), followed by the current timestamp. 
-
-The saved replays can be watched by double-clicking on them or using the following command:
-
-```shell
-python -m pysc2.bin.play --norender --rgb_minimap_size 0 --replay NAME.SC2Replay
+```text
+checkpoint_path
 ```
 
-**Note:** Replays cannot be watched using the Linux version of StarCraft II. Please use either the Mac or Windows version of the StarCraft II client.
+in the experiment configuration.
 
-## Documentation/Support
+This allows evaluation or continued training from a previously saved checkpoint.
 
-Documentation is a little sparse at the moment (but will improve!). Please raise an issue in this repo, or email [Tabish](mailto:tabish.rashid@cs.ox.ac.uk)
+---
 
-## Citing PyMARL 
+## StarCraft II Version
 
-If you use PyMARL in your research, please cite the [SMAC paper](https://arxiv.org/abs/1902.04043).
+**The StarCraft II version matters when comparing SMAC results.**
 
-*M. Samvelyan, T. Rashid, C. Schroeder de Witt, G. Farquhar, N. Nardelli, T.G.J. Rudner, C.-M. Hung, P.H.S. Torr, J. Foerster, S. Whiteson. The StarCraft Multi-Agent Challenge, CoRR abs/1902.04043, 2019.*
+Performance is not necessarily comparable across different StarCraft II versions.
 
-In BibTeX format:
+The original SMAC paper reports experiments using:
 
-```tex
+```text
+SC2.4.6.2.69232
+```
+
+rather than:
+
+```text
+SC2.4.10
+```
+
+Therefore, results from different SC2 versions should not automatically be treated as directly comparable.
+
+For the original SMAC benchmark and methodology, see:
+
+**The StarCraft Multi-Agent Challenge**
+
+https://arxiv.org/abs/1902.04043
+
+---
+
+## Research Context
+
+Causal-QMIX is motivated by the **credit assignment problem** in cooperative MARL.
+
+When multiple agents contribute to a shared reward, the learning algorithm must determine how much each agent's behaviour contributed to the final outcome.
+
+The project explores whether explicitly modelling relationships between agent representations can provide a more informative credit-assignment mechanism than standard value decomposition alone.
+
+The main research question is:
+
+> Can learned causal relationships between agents improve credit assignment in monotonic value decomposition?
+
+---
+
+## Algorithms Included
+
+The repository retains the PyMARL implementations used as the underlying MARL framework, including:
+
+- QMIX
+- COMA
+- VDN
+- IQL
+- QTRAN
+
+In addition, this project introduces:
+
+- **Causal-QMIX**
+
+---
+
+## Citation
+
+If you use the underlying SMAC environment or PyMARL framework, please cite the original SMAC work:
+
+```bibtex
 @article{samvelyan19smac,
-  title = {{The} {StarCraft} {Multi}-{Agent} {Challenge}},
-  author = {Mikayel Samvelyan and Tabish Rashid and Christian Schroeder de Witt and Gregory Farquhar and Nantas Nardelli and Tim G. J. Rudner and Chia-Man Hung and Philiph H. S. Torr and Jakob Foerster and Shimon Whiteson},
+  title = {{The} {StarCraft Multi-Agent Challenge}},
+  author = {Mikayel Samvelyan and Tabish Rashid and Christian Schroeder de Witt
+            and Gregory Farquhar and Nantas Nardelli and Tim G. J. Rudner
+            and Chia-Man Hung and Philiph H. S. Torr and Jakob Foerster
+            and Shimon Whiteson},
   journal = {CoRR},
   volume = {abs/1902.04043},
   year = {2019},
 }
 ```
 
+SMAC paper:
+
+https://arxiv.org/abs/1902.04043
+
+QMIX:
+
+https://arxiv.org/abs/1803.11485
+
+---
+
+## Acknowledgements
+
+This project is built on the **PyMARL** multi-agent reinforcement learning framework developed by WhiRL at the University of Oxford.
+
+The original framework provides implementations of several cooperative MARL algorithms and the infrastructure used for experiments with SMAC.
+
+Original PyMARL repository:
+
+https://github.com/oxwhirl/pymarl
+
+Causal-QMIX-specific components and modifications are contained primarily in:
+
+```text
+src/learners/causal_q_learner.py
+src/modules/causal/causal_graph_learner.py
+src/modules/mixers/causal_qmix.py
+src/config/algs/causal_qmix.yaml
+```
+
+---
+
 ## License
 
-Code licensed under the Apache License v2.0
+The underlying PyMARL code is licensed under the **Apache License 2.0**.
+
+See:
+
+```text
+LICENSE
+```
+
+for the applicable license terms.
