@@ -1,0 +1,59 @@
+# Causal-QMIX Configuration
+
+runner: "episode"
+mac: "basic_mac"
+env: "sc2"
+
+action_selector: epsilon_greedy
+epsilon_start: 1.0
+epsilon_finish: 0.05
+epsilon_anneal_time: 50000
+
+env_args:
+  continuing_episode: False
+  difficulty: "7"
+  game_version: null
+  map_name: "3m"
+  move_amount: 2
+  obs_all_health: True
+  obs_instead_of_state: False
+  obs_last_action: False
+  obs_own_health: True
+  obs_pathing_grid: False
+  obs_terrain_height: False
+  obs_timestep_number: False
+  reward_death_value: 10
+  reward_defeat: 0
+  reward_negative_scale: 0.5
+  reward_only_positive: True
+  reward_scale: True
+  reward_scale_rate: 20
+  reward_sparse: False
+  reward_win: 200
+  state_last_action: True
+  state_timestep_number: False
+  step_mul: 8
+
+batch_size_run: 1
+buffer_size: 5000
+batch_size: 64
+target_update_interval: 200
+lr: 0.0005
+
+agent_output_type: "q"
+learner: "causal_q_learner"
+double_q: True
+mixer: "causal_qmix"
+use_rnn: True
+
+# Causal specific
+causal_mixer: True
+causal_weight: 0.1
+n_actions: 6
+mixing_embed_dim: 32
+learner_log_interval: 1000
+# Model checkpointing
+save_model: True
+save_model_interval: 5000
+
+name: "causal_qmix"
