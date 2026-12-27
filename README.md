@@ -4,7 +4,7 @@
 
 Causal-QMIX is a research-oriented extension of **QMIX** for cooperative multi-agent reinforcement learning (MARL). It augments value decomposition with a learned causal structure to improve how the global team value is attributed to individual agents.
 
-The implementation is built on the **PyMARL** framework and evaluated in the **StarCraft Multi-Agent Challenge (SMAC)** environment.
+The implementation is built on the **PyMARL** framework and evaluated in the **StarCraft Multi-Agent Challenge (SMAC)** environment. See the [Acknowledgements](#acknowledgements) for original framework credit and the Causal-QMIX-specific files.
 
 ---
 
@@ -195,7 +195,7 @@ At the selected evaluation checkpoints:
 - Causal-QMIX achieved a **+20 percentage-point** improvement in overall win rate
 - Mean return improved by approximately **2.54**
 
-These results are an initial experimental comparison rather than a claim of statistical significance. More seeds, maps, and repeated runs would be required for a rigorous generalization study.
+These results are an initial experimental comparison rather than a claim of statistical significance. The selected checkpoints have different training timestep counts, so this comparison is not evidence of an advantage under an identical training budget. More seeds, maps, comparable checkpoint selection, raw evaluation outputs and repeated runs would be required for a rigorous generalization study.
 
 ---
 
